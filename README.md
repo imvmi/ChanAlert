@@ -48,7 +48,7 @@ go build -o bin/chanalert ./cmd/chanalert
 ./bin/chanalert inspect -symbol M2705 -main 5 -sub 1     # 打印当前的笔端点、中枢、走势判断和买卖点，用于核对
 ```
 
-命令行不读数据库：美股需要设环境变量 `LONGBRIDGE_APP_KEY`、`LONGBRIDGE_APP_SECRET`、`LONGBRIDGE_ACCESS_TOKEN`。
+命令行不读数据库：美股需要设环境变量 `LONGBRIDGE_APP_KEY`、`LONGBRIDGE_APP_SECRET`、`LONGBRIDGE_ACCESS_TOKEN`。在国内网络里如果长桥连接被断开，再设 `LONGPORT_REGION=cn` 改用国内接入点（网页版在“设置 → 数据源”里选）。
 
 ## 代码结构
 

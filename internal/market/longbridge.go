@@ -23,7 +23,8 @@ import (
 //
 // 凭证在界面“设置 → 数据源”里填写（存本地数据库，经 LongbridgeCreds 读取）；
 // 也可以直接设环境变量 LONGBRIDGE_APP_KEY / LONGBRIDGE_APP_SECRET / LONGBRIDGE_ACCESS_TOKEN。
-// 区域（.com / .cn 接入点）由 SDK 自动选择，需要时设 LONGBRIDGE_REGION=cn。
+// 接入点默认是海外（openapi*.longbridge.com）。在国内网络里海外接入点的长连接可能被掐断，
+// 这时在界面里选“国内”（openapi*.longbridge.cn），或设环境变量 LONGPORT_REGION=cn（长桥 SDK 读的变量）。
 
 type lbCreds struct{ AppKey, AppSecret, AccessToken string }
 
@@ -34,6 +35,16 @@ var lb struct {
 
 // LongbridgeCreds 返回界面里配置的长桥凭证（由程序启动时接上数据库）；都为空时读环境变量。
 var LongbridgeCreds = func() (appKey, appSecret, accessToken string) { return "", "", "" }
+
+// LongbridgeRegion 返回界面里选的接入点：cn 为国内，空为跟随环境变量 LONGPORT_REGION（默认海外）。
+var LongbridgeRegion = func() string { return "" }
+
+// 国内接入点（与长桥 SDK 里的一致）。
+const (
+	lbCNHttp  = "https://openapi.longbridge.cn"
+	lbCNQuote = "wss://openapi-quote.longbridge.cn"
+	lbCNTrade = "wss://openapi-trade.longbridge.cn"
+)
 
 func lbLoadCreds() (*lbCreds, bool) {
 	c := &lbCreds{}
@@ -73,6 +84,9 @@ func lbContext() (*quote.QuoteContext, error) {
 	cfg, err := config.New(config.WithConfigKey(c.AppKey, c.AppSecret, c.AccessToken))
 	if err != nil {
 		return nil, fmt.Errorf("长桥配置：%w", err)
+	}
+	if LongbridgeRegion() == "cn" {
+		cfg.HttpURL, cfg.QuoteUrl, cfg.TradeUrl = lbCNHttp, lbCNQuote, lbCNTrade
 	}
 	qc, err := quote.NewFromCfg(cfg)
 	if err != nil {

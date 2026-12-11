@@ -538,6 +538,8 @@ const settingPages = {
           <label class="field"><span>App Key</span><input id="lb-key" value="${esc(lb.appKey)}" spellcheck="false"></label>
           <label class="field"><span>App Secret</span><input id="lb-secret" value="${esc(lb.appSecret)}" spellcheck="false" placeholder="${lb.appSecret ? "" : "未填写"}"></label>
           <label class="field"><span>Access Token</span><input id="lb-token" value="${esc(lb.accessToken)}" spellcheck="false"></label>
+          <label class="field"><span>接入点</span><select id="lb-region"><option value=""${d.lbRegion ? "" : " selected"}>海外（longbridge.com）</option><option value="cn"${d.lbRegion === "cn" ? " selected" : ""}>国内（longbridge.cn）</option></select></label>
+          <p class="note">在国内网络里，海外接入点的连接可能被直接断开（报错里有 “forcibly closed” 或 “connection reset”），这时选“国内”。改接入点立即生效，不用重新填凭证。</p>
           ${d.tokenKnown ? `<div class="kvline"><span>Token 到期</span><span>${esc(d.tokenExpires)}</span><span class="badge dot ${d.tokenDays < 0 ? "err" : d.tokenDays < 14 ? "warn" : "ok"}" style="margin-left:auto">${d.tokenDays < 0 ? "已过期" : "还剩 " + d.tokenDays + " 天"}</span></div>` : ""}
           <div id="lb-result"></div>
           <div class="row"><span class="note grow">已保存的密钥只显示首尾几位；不改就原样保留。</span>
@@ -556,6 +558,7 @@ const settingPages = {
         </div></div>`;
       const put = async (body, msg) => { try { d = await api("/api/settings/source", {method: "PUT", body}); draw(); toast(msg); } catch (e) { toast(e.message); } };
       $("#d-save-srv").onclick = () => put({servers: $("#d-servers").value.split(/\n|,/)}, "已保存，正在重新加载");
+      $("#lb-region").onchange = e => put({lbRegion: e.target.value}, e.target.value ? "已改用国内接入点" : "已改用海外接入点");
       $("#d-lb").onsubmit = e => { e.preventDefault(); put({longbridge: {appKey: $("#lb-key").value, appSecret: $("#lb-secret").value, accessToken: $("#lb-token").value}}, "长桥凭证已保存"); };
       $("#lb-test")?.addEventListener("click", async e => {
         const b = e.currentTarget, box = $("#lb-result");

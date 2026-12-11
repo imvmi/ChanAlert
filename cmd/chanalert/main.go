@@ -54,6 +54,7 @@ func main() {
 		l := store.Settings().Longbridge
 		return l.AppKey, l.AppSecret, l.AccessToken
 	}
+	market.LongbridgeRegion = func() string { return store.Settings().LBRegion }
 	svc := watch.NewService(watch.Options{Servers: strings.Split(*servers, ","), Timeout: *timeout, MinBars: *minBars, HistoryDays: *historyDays}, store)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

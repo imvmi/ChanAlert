@@ -43,6 +43,7 @@ type Settings struct {
 	Cache      bool         `json:"cache"`   // 是否把行情K线缓存在本地数据库
 	Servers    []string     `json:"servers"` // 通达信服务器，空表示用内置列表
 	Longbridge Longbridge   `json:"longbridge"`
+	LBRegion   string       `json:"lbRegion"` // 长桥接入点：cn=国内（.cn），其他=海外（.com）
 	Password   string       `json:"password"` // 访问密码哈希（salt$sha256），空表示不需要密码
 	Secret     string       `json:"secret"`   // 登录 Cookie 的签名密钥
 }
@@ -58,7 +59,7 @@ func (s Settings) clone() Settings {
 // fields 列出 settings 表里的键和对应字段，读写都按这张表。
 func (s *Settings) fields() map[string]any {
 	return map[string]any{"watch": &s.Watch, "webhook": &s.Webhook, "notify": &s.Notify, "notifyRules": &s.Rules, "cache": &s.Cache,
-		"servers": &s.Servers, "longbridge": &s.Longbridge, "password": &s.Password, "secret": &s.Secret}
+		"servers": &s.Servers, "longbridge": &s.Longbridge, "longbridgeRegion": &s.LBRegion, "password": &s.Password, "secret": &s.Secret}
 }
 
 // Record 是持久化的一条事件。Source 为 live（实时监控）或 replay（历史回放）。

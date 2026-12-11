@@ -206,14 +206,15 @@ func Handler(svc *watch.Service, store *Store, envPassword string) http.Handler 
 		exp, days, expOK := market.LongbridgeExpiry()
 		cnH, usH := tdx.UpcomingHolidays(time.Now(), 4)
 		return map[string]any{"tokenExpires": exp, "tokenDays": days, "tokenKnown": expOK, "sessions": tdx.Sessions(), "cnHolidays": cnH, "usHolidays": usH, "calendarUntil": tdx.CNCalendarUntil, "servers": set.Servers, "defaultServers": strings.Split(market.DefaultServers, ","), "cache": set.Cache, "cacheInfo": ci,
-			"longbridge":   map[string]any{"appKey": set.Longbridge.AppKey, "appSecret": mask(set.Longbridge.AppSecret), "accessToken": mask(set.Longbridge.AccessToken)},
-			"longbridgeOK": market.LongbridgeConfigured(), "longbridgeEnv": !set.Longbridge.Set() && market.LongbridgeConfigured()}
+			"longbridge": map[string]any{"appKey": set.Longbridge.AppKey, "appSecret": mask(set.Longbridge.AppSecret), "accessToken": mask(set.Longbridge.AccessToken)},
+			"lbRegion":   set.LBRegion, "longbridgeOK": market.LongbridgeConfigured(), "longbridgeEnv": !set.Longbridge.Set() && market.LongbridgeConfigured()}
 	}
 	mux.HandleFunc("GET /api/settings/source", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, sourceView()) })
 	mux.HandleFunc("PUT /api/settings/source", func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			Servers    *[]string `json:"servers"`
 			Cache      *bool     `json:"cache"`
+			LBRegion   *string   `json:"lbRegion"`
 			Longbridge *struct {
 				AppKey, AppSecret, AccessToken string
 				Clear                          bool
@@ -240,6 +241,12 @@ func Handler(svc *watch.Service, store *Store, envPassword string) http.Handler 
 			if req.Cache != nil {
 				s.Cache = *req.Cache
 			}
+			if v := req.LBRegion; v != nil && *v != s.LBRegion {
+				if *v != "" && *v != "cn" {
+					return fmt.Errorf("接入点只能是 cn 或留空")
+				}
+				s.LBRegion, reload = *v, true
+			}
 			if l := req.Longbridge; l != nil {
 				if l.Clear {
 					s.Longbridge = store_Longbridge{}
@@ -264,7 +271,7 @@ func Handler(svc *watch.Service, store *Store, envPassword string) http.Handler 
 			httpError(w, err, http.StatusBadRequest)
 			return
 		}
-		if req.Longbridge != nil {
+		if req.Longbridge != nil || req.LBRegion != nil {
 			market.ResetLongbridge()
 		}
 		if reload {
