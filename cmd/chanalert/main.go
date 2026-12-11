@@ -1,0 +1,74 @@
+// chanalert：听缠，缠论买卖点监控。带网页界面：监控品种、买卖点记录、历史回放、设置。
+//
+//	./bin/chanalert                         # 打开 http://127.0.0.1:9966
+//	./bin/chanalert -addr 0.0.0.0:9966      # 允许局域网访问（建议在“设置 → 账户”里设访问密码）
+//	./bin/chanalert monitor -symbols ...    # 命令行版监控 / 回放（不带网页），见 chanalert monitor -h
+//	./bin/chanalert inspect -symbol M2705   # 打印某个品种当前的笔、中枢、买卖点，用于核对
+package main
+
+import (
+	"context"
+	"flag"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/imvmi/ChanAlert/internal/market"
+	"github.com/imvmi/ChanAlert/internal/store"
+	"github.com/imvmi/ChanAlert/internal/watch"
+	"github.com/imvmi/ChanAlert/internal/web"
+)
+
+func main() {
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "monitor":
+			runMonitor(os.Args[2:])
+			return
+		case "inspect":
+			runInspect(os.Args[2:])
+			return
+		}
+	}
+	addr := flag.String("addr", "127.0.0.1:9966", "监听地址")
+	dataDir := flag.String("data", "data", "数据目录（数据库 chanalert.db 放在这里）")
+	minBars := flag.Int("min-bars", 120, "每个级别的最少有效K线")
+	historyDays := flag.Int("history-days", 125, "实时监控初始拉取的次周期K线覆盖的交易日数")
+	servers := flag.String("servers", market.DefaultServers, "通达信服务器")
+	timeout := flag.Duration("timeout", 10*time.Second, "单次请求超时")
+	flag.Parse()
+
+	store, err := store.Open(*dataDir)
+	if err != nil {
+		log.Fatal("打开数据库失败：", err)
+	}
+	defer store.Close()
+	market.Cache = store
+	market.CacheEnabled = func() bool { return store.Settings().Cache }
+	market.LongbridgeCreds = func() (string, string, string) {
+		l := store.Settings().Longbridge
+		return l.AppKey, l.AppSecret, l.AccessToken
+	}
+	svc := watch.NewService(watch.Options{Servers: strings.Split(*servers, ","), Timeout: *timeout, MinBars: *minBars, HistoryDays: *historyDays}, store)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	go svc.Run(ctx)
+
+	password := os.Getenv("CHANALERT_PASSWORD")
+	srv := &http.Server{Addr: *addr, Handler: web.Handler(svc, store, password), ReadHeaderTimeout: 10 * time.Second}
+	go func() {
+		<-ctx.Done()
+		sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		srv.Shutdown(sctx)
+	}()
+	log.Printf("听缠 ChanAlert：http://%s （数据库 %s）", *addr, filepath.Join(*dataDir, "chanalert.db"))
+	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+		log.Fatal(err)
+	}
+}

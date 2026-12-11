@@ -1,0 +1,16 @@
+# 编译产物
+/bin/
+*.exe
+
+# 数据目录：数据库里有 webhook、长桥凭证、密码哈希、签名密钥，不要提交
+/data/
+*.db
+*.db-shm
+*.db-wal
+*.log
+
+# 编辑器 / 系统
+.DS_Store
+.idea/
+.vscode/
+*.swp
