@@ -125,7 +125,13 @@ views.chart = r => {
     $("#cmsg").style.display = "none";
     candles.setData(d.bars.map((b, i) => ({time: tOf(i), open: b[0], high: b[1], low: b[2], close: b[3]})));
     renderLayers();
-    if (fit) chart.timeScale().setVisibleLogicalRange({from: Math.max(0, d.bars.length - (innerWidth < 700 ? 100 : 240)), to: d.bars.length + 4});
+    if (fit) {
+      // 默认显示最近 100（手机）/ 240 根；最近一个买卖点在这之外时往左扩到包含它，最多 400 根
+      let n = innerWidth < 700 ? 100 : 240;
+      const lastPt = Math.max(-1, ...d.points.filter(visible).map(x => x.i));
+      if (layers.pts && lastPt >= 0 && d.bars.length - lastPt + 15 > n) n = Math.min(400, d.bars.length - lastPt + 15);
+      chart.timeScale().setVisibleLogicalRange({from: Math.max(0, d.bars.length - n), to: d.bars.length + 4});
+    }
     else if (range) chart.timeScale().setVisibleLogicalRange(range);
     const last = d.centers[d.centers.length - 1];
     $("#c-info").innerHTML = `<span class="more">${esc(d.level)}${d.main ? "（主级别）" : ""}</span><span>走势 <b>${esc(d.trend)}</b></span>` +
@@ -213,8 +219,8 @@ views.chart = r => {
         time: tOf(x.i), position: x.buy ? "belowBar" : "aboveBar",
         shape: dead ? "square" : pending ? "circle" : x.buy ? "arrowUp" : "arrowDown",
         color: x.active ? (x.buy ? css("--buy") : css("--sell")) : css("--faint"),
-        size: pending || dead ? 0.6 : 1,
-        text: narrow() ? "" : xs.map(y => y.point + (shortState(y) === "失效" ? "×" : "·" + shortState(y))).join(" / "),
+        size: narrow() ? (pending || dead ? 1 : 1.4) : pending || dead ? 0.6 : 1,
+        text: narrow() ? [...new Set(xs.map(y => y.point))].join("/") : xs.map(y => y.point + (shortState(y) === "失效" ? "×" : "·" + shortState(y))).join(" / "),
         _i: x.i,
       });
     }
