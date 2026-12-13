@@ -42,6 +42,30 @@ func Centers(ss []Stroke, maxStrokes int) []Center {
 	return centersIn(ss, 0, len(ss), maxStrokes)
 }
 
+// Centers 用引擎的切断点（Cuts）找中枢，见 cutCenters。
+func (e *Engine) Centers(ss []Stroke) []Center {
+	return cutCenters(ss, e.Cuts, len(ss), e.Cfg.CenterMaxStrokes)
+}
+
+// cutCenters 在 ss[:hi] 里找中枢，中枢不跨过 cuts（K线序号）处的端点：
+// 终点在切断点上的那一笔（一买的 Q、一卖的离开笔）是旧走势的最后一笔，既不进前面的中枢，
+// 也不进后面的中枢（第54课：同级别中枢之间要有次级别走势连接），新中枢从切断点之后的笔开始找。
+func cutCenters(ss []Stroke, cuts []int, hi, maxStrokes int) []Center {
+	at := map[int]bool{}
+	for _, b := range cuts {
+		at[b] = true
+	}
+	out := []Center{}
+	lo := 0
+	for q := 0; q < hi; q++ {
+		if at[ss[q].B.Bar] {
+			out = append(out, centersIn(ss, lo, q, maxStrokes)...)
+			lo = q + 1
+		}
+	}
+	return append(out, centersIn(ss, lo, hi, maxStrokes)...)
+}
+
 // centersIn 只在笔 ss[lo:hi] 里找中枢。ss[hi]（若存在）不进入任何中枢，只用来判断
 // ss[hi-1] 这一笔离开核心后是否被下一笔拉回：拉回则 ss[hi-1] 算延伸。
 func centersIn(ss []Stroke, lo, hi, maxStrokes int) []Center {

@@ -98,7 +98,7 @@ func (e *Engine) Structure(seg bool) (pivots []Pivot, cs []Center, notes []strin
 	if seg {
 		pivots, unit = Segments(pivots), "段"
 	}
-	cs = Centers(strokesOf(pivots), e.Cfg.CenterMaxStrokes)
+	cs = e.Centers(strokesOf(pivots))
 	for k := range cs {
 		notes = append(notes, CenterNote(cs, k, unit))
 	}

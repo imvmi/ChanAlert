@@ -40,3 +40,19 @@ func TestCentersPeekCut(t *testing.T) {
 		t.Fatalf("最后一笔不应进中枢：%+v", cs)
 	}
 }
+
+func TestCutCenters(t *testing.T) {
+	// 中枢 [95, 100] 之后 Q（100→88）跌破，再拉回 97、94、99：不切断时 Q 和之后的笔都算中枢延伸。
+	ss := pv(true, 90, 100, 95, 99, 96, 100, 88, 97, 94, 99, 95)
+	if cs := Centers(ss, 0); len(cs) != 1 || cs[0].Last < 6 {
+		t.Fatalf("不切断时应是一个中枢延伸过 Q：%+v", cs)
+	}
+	l0 := ss[5].B.Bar // Q = ss[5]（100→88）
+	cs := cutCenters(ss, []int{l0}, len(ss), 0)
+	if len(cs) != 2 {
+		t.Fatalf("切断后应有两个中枢：%+v", cs)
+	}
+	if cs[0].Last != 4 || cs[1].First != 6 {
+		t.Fatalf("Q 不应进入任何中枢：%+v", cs)
+	}
+}

@@ -38,6 +38,10 @@ type Engine struct {
 	fast, slow, dea float64
 	pens            pens
 
+	// Cuts 是已确认的一买 L0、一卖 H0 所在的K线序号（两个方向的并集，由跟踪层逐根设置）。
+	// 中枢不跨过这些点：走势在第一类买卖点结束，之后是新的走势（第60课把中枢截止在背驰低点）。
+	Cuts []int
+
 	second secondState
 }
 

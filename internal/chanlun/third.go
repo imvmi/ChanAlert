@@ -22,7 +22,7 @@ type thirdCand struct {
 
 func thirdCands(e *Engine) ([]thirdCand, []Center, []Stroke) {
 	ss := e.Strokes()
-	cs := Centers(ss, e.Cfg.CenterMaxStrokes)
+	cs := e.Centers(ss)
 	out := []thirdCand{}
 	for k, c := range cs {
 		i := c.Last + 1

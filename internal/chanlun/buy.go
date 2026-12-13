@@ -45,7 +45,7 @@ func (e *Engine) shapeAt(pivots []Pivot) (string, *Shape) {
 	q := ss[len(ss)-1]
 	before := ss[:len(ss)-1]
 	// 与图表同一套中枢规则；Q 不进入中枢，只用来判断它前面那一笔是否被拉回核心。
-	cs := centersIn(ss, 0, len(before), e.Cfg.CenterMaxStrokes)
+	cs := cutCenters(ss, e.Cuts, len(before), e.Cfg.CenterMaxStrokes)
 	if len(cs) == 0 || cs[len(cs)-1].Last != len(before)-1 {
 		return "Q 前面没有紧挨着的中枢", nil
 	}
