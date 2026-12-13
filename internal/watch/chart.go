@@ -24,6 +24,7 @@ type Chart struct {
 	Trend      string       `json:"trend"`
 	Position   string       `json:"position"`
 	Brief      string       `json:"brief"`
+	Unit       string       `json:"unit"` // “中枢”图层的单位：笔 / 段
 }
 
 type ChartPt struct {
@@ -60,6 +61,7 @@ func (w *Watcher) ChartOf(a *Analysis, level string, main bool) *Chart {
 	if e == nil {
 		return c
 	}
+	c.Unit = e.UnitName()
 	idx := map[string]int{}
 	for i, b := range e.Bars {
 		c.Labels = append(c.Labels, w.Display(b.Time))
@@ -74,6 +76,9 @@ func (w *Watcher) ChartOf(a *Analysis, level string, main bool) *Chart {
 		}
 		for _, p := range piv {
 			*pts = append(*pts, ChartPt{p.Bar, p.Price})
+		}
+		if !seg && e.Seg() {
+			piv, cs, notes = e.Structure(true) // 用线段判断买卖点时，“中枢”图层画的也是线段中枢
 		}
 		for k, x := range cs {
 			*boxes = append(*boxes, ChartBox{A: piv[x.First].Bar, B: piv[x.Last+1].Bar, ZD: x.ZD, ZG: x.ZG, DD: x.DD, GG: x.GG, N: x.Last - x.First + 1, Note: notes[k]})

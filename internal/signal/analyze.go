@@ -41,15 +41,20 @@ func Analyze(ctx context.Context, in Input) (*Analysis, error) {
 	var recs [2][]*chanlun.Record
 	var thirds [2][]chanlun.Third
 	var engines [2]*chanlun.Engine
+	var opts [2]trackOptions
 	for k, sell := range []bool{false, true} {
 		shapes, subs, err := subSignals(ctx, in.Cfg, in.Sub, sell)
 		if err != nil {
 			return nil, err
 		}
-		r, th, e, err := track(ctx, trackOptions{Cfg: in.Cfg, Sell: sell, Main: in.Main, MainMin: in.MainMin, SubName: in.SubName, SubWarm: in.SubWarm, Shapes: shapes, Subs: subs})
-		if err != nil {
-			return nil, err
-		}
+		opts[k] = trackOptions{Cfg: in.Cfg, Sell: sell, Main: in.Main, MainMin: in.MainMin, SubName: in.SubName, SubWarm: in.SubWarm, Shapes: shapes, Subs: subs}
+	}
+	ts, err := trackBoth(ctx, opts)
+	if err != nil {
+		return nil, err
+	}
+	for k, sell := range []bool{false, true} {
+		r, th, e := ts[k].records, ts[k].thirds.Result(), ts[k].e
 		recs[k], thirds[k], engines[k] = r, th, e
 		var open *chanlun.Second
 		if n := len(e.Bars); n > 0 && e.Bars[n-1].Time == last {

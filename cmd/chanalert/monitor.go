@@ -48,6 +48,7 @@ func runMonitor(args []string) {
 	symbols := flag.String("symbols", "", "股票代码，逗号分隔，如 sz002984,600000；指数须带前缀")
 	interval := flag.Duration("interval", 0, "轮询间隔，默认等于次周期")
 	minBars := flag.Int("min-bars", 120, "每个级别的最少有效K线")
+	unit := flag.String("unit", "pen", "构造中枢、判断买卖点的单位：pen（笔）或 seg（线段）")
 	historyDays := flag.Int("history-days", 125, "初始拉取的次周期K线覆盖的交易日数")
 	mainP := flag.String("main", "30", "主周期：5/15/30/60（分钟）或 day")
 	subP := flag.Int("sub", 5, "次周期：1/5/15/30（分钟），须小于主周期")
@@ -102,7 +103,7 @@ func runMonitor(args []string) {
 	}
 	ws := map[string]*watch.Watcher{}
 	for _, s := range list {
-		w := watch.New(watch.Config{Symbol: s, Servers: strings.Split(*servers, ","), Timeout: *timeout, Rules: rules(*minBars), Main: mainMin, Sub: *subP, HistoryDays: *historyDays})
+		w := watch.New(watch.Config{Symbol: s, Servers: strings.Split(*servers, ","), Timeout: *timeout, Rules: rules(*minBars, *unit), Main: mainMin, Sub: *subP, HistoryDays: *historyDays})
 		t0 := time.Now()
 		if err := w.Load(); err != nil {
 			fmt.Fprintln(os.Stderr, s, "初始化失败：", err)
@@ -201,8 +202,8 @@ func normalize(s string) string {
 	return v
 }
 
-func rules(minBars int) chanlun.Config {
+func rules(minBars int, unit string) chanlun.Config {
 	c := chanlun.DefaultConfig()
-	c.MinBars = minBars
+	c.MinBars, c.Unit = minBars, unit
 	return c
 }

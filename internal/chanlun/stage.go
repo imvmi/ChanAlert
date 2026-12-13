@@ -39,9 +39,9 @@ type View struct {
 }
 
 func view(e *Engine) View {
-	piv := e.Pivots()
+	piv := e.Units()
 	ss := strokesOf(piv)
-	cs := RangeCenters(ss)
+	cs := e.Centers(ss)
 	v := View{Piv: piv, Centers: cs, Trend: "none"}
 	if len(cs) == 0 || len(e.Bars) == 0 {
 		return v
@@ -57,7 +57,7 @@ func view(e *Engine) View {
 		} else if Lt(b.GG, a.DD) {
 			dir = "down"
 		}
-		if dir == "" || (v.TrendN > 1 && dir != v.Trend) {
+		if dir == "" || a.Level() != b.Level() || (v.TrendN > 1 && dir != v.Trend) { // 趋势只连同级别中枢
 			break
 		}
 		v.Trend = dir
@@ -159,8 +159,8 @@ func Classify(in Inputs) Result {
 		r.CenterFrom = in.Buy.Time(vb.Piv[c.First].Bar)
 		r.CenterTo = in.Buy.Time(vb.Piv[c.Last+1].Bar)
 		r.CenterSegs = c.Last - c.First + 1
-		r.CenterNote = CenterNote(vb.Centers, len(vb.Centers)-1, "笔")
-		r.Center = fmt.Sprintf("最后中枢 ZD %.3f ~ ZG %.3f（区间 %.3f ~ %.3f），%s ~ %s，共 %d 笔", c.ZD, c.ZG, c.DD, c.GG, r.CenterFrom, r.CenterTo, r.CenterSegs)
+		r.CenterNote = CenterNote(vb.Centers, len(vb.Centers)-1, in.Buy.UnitName())
+		r.Center = fmt.Sprintf("最后中枢 ZD %.3f ~ ZG %.3f（区间 %.3f ~ %.3f），%s ~ %s，共 %d %s", c.ZD, c.ZG, c.DD, c.GG, r.CenterFrom, r.CenterTo, r.CenterSegs, in.Buy.UnitName())
 		if r.CenterNote != "" {
 			r.Center += "，" + r.CenterNote
 		}

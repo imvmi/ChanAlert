@@ -90,7 +90,7 @@ func Segments(p []Pivot) []Pivot {
 	return out
 }
 
-// Structure 返回端点和由它们构成的中枢（不区分方向，见 RangeCenters）。
+// Structure 返回端点和由它们构成的中枢（不区分方向，见 Centers）。
 // seg 为 true 时先把笔端点连成线段，再用线段构中枢（只用于图表参考）。
 func (e *Engine) Structure(seg bool) (pivots []Pivot, cs []Center, notes []string) {
 	pivots = e.Pivots()
@@ -98,7 +98,7 @@ func (e *Engine) Structure(seg bool) (pivots []Pivot, cs []Center, notes []strin
 	if seg {
 		pivots, unit = Segments(pivots), "段"
 	}
-	cs = RangeCenters(strokesOf(pivots))
+	cs = e.Centers(strokesOf(pivots))
 	for k := range cs {
 		notes = append(notes, CenterNote(cs, k, unit))
 	}

@@ -18,6 +18,9 @@ type Config struct {
 	Divergence string
 	// CenterMaxStrokes > 0 时中枢最多延伸到这么多笔，再往后视为升级、另起中枢；0 为不限。
 	CenterMaxStrokes int
+	// Unit 是构造中枢、判断买卖点的基本单位：""/"pen" 用笔；"seg" 用线段（第57课：最小分析级别的
+	// 中枢由三个线段重合构成）。用线段时同一张图的级别比用笔高一级，买卖点更少。
+	Unit string
 }
 
 // DefaultConfig 是 ChanAlert 当前使用的规则。
@@ -38,6 +41,13 @@ type Engine struct {
 	fast, slow, dea float64
 	pens            pens
 
+	// Cuts 是已确认的一买 L0、一卖 H0 所在的K线序号（两个方向的并集，由跟踪层逐根设置）。
+	// 中枢不跨过这些点：走势在第一类买卖点结束，之后是新的走势（第60课把中枢截止在背驰低点）。
+	Cuts []int
+
+	units   []Pivot // Units 的缓存
+	unitsAt int
+
 	second secondState
 }
 
@@ -57,6 +67,29 @@ func (e *Engine) Real(v float64) float64 {
 // Pivots 返回当前的笔端点（引擎坐标）。
 func (e *Engine) Pivots() []Pivot { return e.pens.pivots }
 
+// Seg 报告是否用线段作为基本单位。
+func (e *Engine) Seg() bool { return e.Cfg.Unit == "seg" }
+
+// UnitName 是基本单位的名称：笔或段。
+func (e *Engine) UnitName() string {
+	if e.Seg() {
+		return "段"
+	}
+	return "笔"
+}
+
+// Units 返回构造中枢、判断买卖点用的端点：用笔时就是笔端点；用线段时是线段端点（最后一个是
+// 未完成线段的当前极值，它本身也是一个已确认的笔端点）。每根K线只算一次。
+func (e *Engine) Units() []Pivot {
+	if !e.Seg() {
+		return e.pens.pivots
+	}
+	if e.unitsAt != len(e.Bars) || e.units == nil {
+		e.units, e.unitsAt = Segments(e.pens.pivots), len(e.Bars)
+	}
+	return e.units
+}
+
 // Strokes 返回当前的笔。
 func (e *Engine) Strokes() []Stroke { return strokesOf(e.pens.pivots) }
 
@@ -74,7 +107,7 @@ func (e *Engine) Warm() bool { return len(e.Bars) >= e.Cfg.MinBars }
 
 // FindPivot 返回位于第 bar 根、价格为 price 的端点在端点表中的位置，-1 表示不存在。
 func (e *Engine) FindPivot(top bool, bar int, price float64) int {
-	p := e.pens.pivots
+	p := e.Units()
 	for k := len(p) - 1; k >= 0; k-- {
 		if p[k].Top == top && p[k].Bar == bar && Eq(p[k].Price, price) {
 			return k
@@ -129,7 +162,7 @@ func (e *Engine) macd(close float64, n int) {
 type tail4 []Pivot
 
 func (e *Engine) tail() tail4 {
-	p := e.pens.pivots
+	p := e.Units()
 	return slices.Clone(p[max(0, len(p)-4):])
 }
 

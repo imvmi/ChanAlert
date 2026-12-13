@@ -6,8 +6,7 @@ import (
 )
 
 // 三买（卖方向镜像即三卖）的逐根因果跟踪（2026-12-10 按评审修改）：
-//   - 中枢与一买、二买用同一套规则（trendCenters：三笔种子 + 成对延伸），只是方向相反：
-//     向上离开的中枢由“下、上、下”三笔构成，延伸看下跌笔是否还和 [ZD, ZG] 重叠。
+//   - 中枢与图表、一买、二买用同一套规则（Centers）。
 //   - 中枢之后：上涨离开笔 + 下跌回抽笔，两者的端点都高于 ZG（回抽笔不和中枢重叠，中枢因此结束）。
 //   - 每根K线更新状态：触及 ZG → 失效；突破离开笔高点 → 确认；回抽后的上涨笔走完 → 窗口关闭；
 //     笔结构修正使这组中枢/离开/回抽不再存在 → 撤销（结构修正）。已报过的三买不会静默消失。
@@ -22,8 +21,8 @@ type thirdCand struct {
 }
 
 func thirdCands(e *Engine) ([]thirdCand, []Center, []Stroke) {
-	ss := e.Strokes()
-	cs := trendCenters(ss, false, e.Cfg.CenterMaxStrokes)
+	ss := strokesOf(e.Units())
+	cs := e.Centers(ss)
 	out := []thirdCand{}
 	for k, c := range cs {
 		i := c.Last + 1

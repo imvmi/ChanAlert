@@ -37,7 +37,7 @@ type trackOptions struct {
 	Subs    []SubSignal   // 次级别二买、三买
 }
 
-// track 逐根回放主级别K线，按 待定 → 疑似 → 确认 → 成立 / 走强 / 失效 跟踪一买（或一卖），
+// tracker 逐根回放主级别K线，按 待定 → 疑似 → 确认 → 成立 / 走强 / 失效 跟踪一买（或一卖），
 // 同时逐根跟踪三买（三卖）。
 //
 //   - 待定：主级别出现一买形态（见 chanlun.Shape），L0 刚被确认为笔端点；
@@ -46,10 +46,66 @@ type trackOptions struct {
 //   - 成立：确认后，二买窗口被 L2 起的向上笔关闭（结构完成，停止跟踪）；
 //   - 走强：没有二买，但 L0 之后已走完三笔，且底抬高、顶抬高（L2 > L0、H2 > H1），停止跟踪；
 //   - 失效：成立之前最低价触及 L0；L0 不再是笔端点；或三笔走完仍无二买且不满足走强。
-func track(ctx context.Context, o trackOptions) ([]*chanlun.Record, []chanlun.Third, *chanlun.Engine, error) {
-	var records []*chanlun.Record
-	var cur *chanlun.Record
-	seen := map[string]bool{}
+//
+// 买、卖两个方向逐根同步回放（trackBoth）：每根K线两边的一买、一卖记录更新完后，把两边已确认的
+// L0、H0 都设为两个引擎的中枢切断点（Engine.Cuts），再跟踪三买、三卖，这样中枢的分解在两个方向
+// 和图表上都是同一种。
+func trackBoth(ctx context.Context, opts [2]trackOptions) (out [2]*tracker, err error) {
+	for k := range opts {
+		out[k] = newTracker(opts[k])
+	}
+	for i := range opts[0].Main {
+		if err := ctx.Err(); err != nil {
+			return out, err
+		}
+		added := [2]bool{}
+		for k, t := range out {
+			if added[k], err = t.step(opts[k].Main[i]); err != nil {
+				return out, err
+			}
+		}
+		cuts := append(out[0].firsts(), out[1].firsts()...)
+		for k, t := range out {
+			t.e.Cuts = cuts
+			if added[k] {
+				t.thirds.Step(t.e, t.firsts())
+			}
+		}
+	}
+	return out, nil
+}
+
+// tracker 是一个方向的逐根跟踪状态。
+type tracker struct {
+	o       trackOptions
+	records []*chanlun.Record
+	cur     *chanlun.Record
+	seen    map[string]bool
+	e       *chanlun.Engine
+	thirds  *chanlun.ThirdTracker
+	nEvents int
+}
+
+func newTracker(o trackOptions) *tracker {
+	return &tracker{o: o, seen: map[string]bool{}, e: chanlun.New(o.Cfg, o.Sell), thirds: chanlun.NewThirdTracker(o.Sell)}
+}
+
+// firsts 返回已确认、成立或走强（走弱）的一买（一卖）的 L0（H0）K线序号。
+func (t *tracker) firsts() []int {
+	var idx []int
+	for _, r := range t.records {
+		if r.Is("确认") || r.Is("成立") || r.Is(chanlun.Strong(r.Sell)) {
+			idx = append(idx, r.L0Index)
+		}
+	}
+	return idx
+}
+
+// step 加入一根主级别K线并更新一买记录；零成交的K线返回 false。三买由 trackBoth 随后跟踪。
+func (t *tracker) step(bar chanlun.Bar) (bool, error) {
+	o, e := t.o, t.e
+	records, cur, seen := t.records, t.cur, t.seen
+	defer func() { t.records, t.cur = records, cur }()
 	sell := o.Sell
 	lvl := "日线"
 	if o.MainMin < 1440 {
@@ -60,29 +116,23 @@ func track(ctx context.Context, o trackOptions) ([]*chanlun.Record, []chanlun.Th
 		low, lows, h, l, ab, bc = "最高", "H0", "L1", "H2", "触及/突破", "下跌"
 	}
 	pt := chanlun.Point(sell)
-	e := chanlun.New(o.Cfg, sell)
-	thirds := chanlun.NewThirdTracker(sell)
-	nEvents := 0
-	for _, bar := range o.Main {
-		if err := ctx.Err(); err != nil {
-			return nil, nil, nil, err
-		}
+	{
 		n := len(e.Bars)
 		if err := e.Add(bar); err != nil {
-			return nil, nil, nil, err
+			return false, err
 		}
 		if len(e.Bars) == n {
-			continue // 零成交的K线
+			return false, nil // 零成交的K线
 		}
 		b := e.Bars[len(e.Bars)-1]
 		day := b.Time
 		close := endStamp(day)
-		evs := e.SecondEvents()[nEvents:]
-		nEvents = len(e.SecondEvents())
+		evs := e.SecondEvents()[t.nEvents:]
+		t.nEvents = len(e.SecondEvents())
 
 		if cur != nil && !cur.Ended {
 			k := e.FindPivot(false, cur.L0Index, cur.L0)
-			p := e.Pivots()
+			p := e.Units()
 			switch {
 			case !chanlun.Lt(cur.L0, b.Low):
 				cur.Set(day, "失效", fmt.Sprintf("K线%s %.3f %s %s %.3f", low, e.Real(b.Low), ab, lows, cur.Extreme))
@@ -164,15 +214,8 @@ func track(ctx context.Context, o trackOptions) ([]*chanlun.Record, []chanlun.Th
 				}
 			}
 		}
-		var idx []int
-		for _, r := range records {
-			if r.Is("确认") || r.Is("成立") || r.Is(chanlun.Strong(r.Sell)) {
-				idx = append(idx, r.L0Index)
-			}
-		}
-		thirds.Step(e, idx)
 	}
-	return records, thirds.Result(), e, nil
+	return true, nil
 }
 
 // endStamp 把日线日期换成当日 15:00 的时间戳；分钟K线本身就是收盘时刻。

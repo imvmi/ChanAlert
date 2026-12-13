@@ -136,7 +136,7 @@ views.chart = r => {
     const last = d.centers[d.centers.length - 1];
     $("#c-info").innerHTML = `<span class="more">${esc(d.level)}${d.main ? "（主级别）" : ""}</span><span>走势 <b>${esc(d.trend)}</b></span>` +
       (d.position ? `<span>位置 <b>${esc(d.position)}</b></span>` : "") +
-      (last ? `<span>中枢 <b>${fmt(last.zd)}–${fmt(last.zg)}</b><i class="more">（${esc(short(label(last.a)))} – ${esc(short(label(last.b)))}，${last.n} 笔${last.note ? "，" + esc(last.note) : ""}）</i></span>` : "") +
+      (last ? `<span>中枢 <b>${fmt(last.zd)}–${fmt(last.zg)}</b><i class="more">（${esc(short(label(last.a)))} – ${esc(short(label(last.b)))}，${last.n} ${esc(d.unit || "笔")}${last.note ? "，" + esc(last.note) : ""}）</i></span>` : "") +
       `<span class="more">判断 <b>${esc(d.brief)}</b></span><span class="more">最新 K 线 ${esc(label(d.bars.length - 1))}${st.symbol.startsWith("US.") ? "（美东时间）" : ""}</span><a class="info-more" href="#">详情</a>`;
     $("#c-info .info-more").onclick = e => { e.preventDefault(); const o = $("#c-info").classList.toggle("open"); e.target.textContent = o ? "收起" : "详情"; };
   }
