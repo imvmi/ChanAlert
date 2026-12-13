@@ -19,7 +19,8 @@ func runInspect(args []string) {
 	sym := fs.String("symbol", "", "代码，如 M2705、sz002984")
 	mainP := fs.String("main", "30", "主周期：5/15/30/60（分钟）或 day")
 	sub := fs.Int("sub", 5, "次周期（分钟）")
-	seg := fs.Bool("segments", false, "用线段构中枢（默认用笔）")
+	seg := fs.Bool("segments", false, "打印线段和线段中枢（默认打印笔和笔中枢）")
+	unit := fs.String("unit", "pen", "构造中枢、判断买卖点的单位：pen（笔）或 seg（线段）")
 	all := fs.Bool("all", false, "列出全部买卖点（默认只列正在进行的）")
 	fs.Parse(args)
 	if *sym == "" {
@@ -35,7 +36,7 @@ func runInspect(args []string) {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(2)
 	}
-	w := watch.New(watch.Config{Symbol: symbol, Main: main, Sub: *sub, Servers: strings.Split(market.DefaultServers, ","), Timeout: 10 * time.Second})
+	w := watch.New(watch.Config{Symbol: symbol, Main: main, Sub: *sub, Servers: strings.Split(market.DefaultServers, ","), Timeout: 10 * time.Second, Rules: rules(120, *unit)})
 	if err := w.Load(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

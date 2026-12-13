@@ -23,6 +23,7 @@ type Options struct {
 	Timeout     time.Duration
 	MinBars     int // 每个级别至少有这么多根有效K线才判断买卖点
 	HistoryDays int
+	Unit        string // 构造中枢的单位：pen（笔，默认）或 seg（线段）
 }
 
 // rules 返回买卖点规则。
@@ -31,6 +32,7 @@ func (s *Service) rules() chanlun.Config {
 	if s.opt.MinBars > 0 {
 		c.MinBars = s.opt.MinBars
 	}
+	c.Unit = s.opt.Unit
 	return c
 }
 

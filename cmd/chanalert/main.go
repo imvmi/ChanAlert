@@ -38,6 +38,7 @@ func main() {
 	addr := flag.String("addr", "127.0.0.1:9966", "监听地址")
 	dataDir := flag.String("data", "data", "数据目录（数据库 chanalert.db 放在这里）")
 	minBars := flag.Int("min-bars", 120, "每个级别的最少有效K线")
+	unit := flag.String("unit", "pen", "构造中枢、判断买卖点的单位：pen（笔）或 seg（线段，级别高一级、信号更少）")
 	historyDays := flag.Int("history-days", 125, "实时监控初始拉取的次周期K线覆盖的交易日数")
 	servers := flag.String("servers", market.DefaultServers, "通达信服务器")
 	timeout := flag.Duration("timeout", 10*time.Second, "单次请求超时")
@@ -55,7 +56,7 @@ func main() {
 		return l.AppKey, l.AppSecret, l.AccessToken
 	}
 	market.LongbridgeRegion = func() string { return store.Settings().LBRegion }
-	svc := watch.NewService(watch.Options{Servers: strings.Split(*servers, ","), Timeout: *timeout, MinBars: *minBars, HistoryDays: *historyDays}, store)
+	svc := watch.NewService(watch.Options{Servers: strings.Split(*servers, ","), Timeout: *timeout, MinBars: *minBars, HistoryDays: *historyDays, Unit: *unit}, store)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	go svc.Run(ctx)

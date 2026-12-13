@@ -121,7 +121,7 @@ func (e *Engine) divergence(s *Shape, before []Stroke) {
 
 // FirstBuy 判断当前是否处在一买形态：最后一个端点是 L0，且其后的K线都没有再触及 L0。
 func (e *Engine) FirstBuy() (string, *Shape) {
-	p := e.pens.pivots
+	p := e.Units()
 	if len(p) == 0 || p[len(p)-1].Top {
 		return "最后一个端点不是底", nil
 	}

@@ -76,7 +76,7 @@ func (st *secondState) end(e *Engine, state string) {
 
 // upTop：最后两个端点是 L2 和其后的顶，即从 L2 起的向上笔已确认。
 func upTop(e *Engine, s *Second) *Pivot {
-	p := e.pens.pivots
+	p := e.Units()
 	n := len(p)
 	if n < 2 {
 		return nil
@@ -115,7 +115,7 @@ func (st *secondState) step(e *Engine) {
 		return
 	}
 	st.tail, st.hasTail = t, true
-	p := e.pens.pivots
+	p := e.Units()
 	k := len(p)
 	if s := st.active; s != nil && (k < 3 || p[k-3].Bar != s.L0.Bar || p[k-2].Bar != s.H1.Bar || p[k-1].Bar != s.L2.Bar) {
 		st.end(e, SecondRevised)
@@ -132,7 +132,7 @@ func (st *secondState) step(e *Engine) {
 }
 
 func (st *secondState) candidate(e *Engine) *Second {
-	p := e.pens.pivots
+	p := e.Units()
 	n := len(p)
 	if n < 4 || p[n-1].Top {
 		return nil

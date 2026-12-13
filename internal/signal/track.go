@@ -132,7 +132,7 @@ func (t *tracker) step(bar chanlun.Bar) (bool, error) {
 
 		if cur != nil && !cur.Ended {
 			k := e.FindPivot(false, cur.L0Index, cur.L0)
-			p := e.Pivots()
+			p := e.Units()
 			switch {
 			case !chanlun.Lt(cur.L0, b.Low):
 				cur.Set(day, "失效", fmt.Sprintf("K线%s %.3f %s %s %.3f", low, e.Real(b.Low), ab, lows, cur.Extreme))

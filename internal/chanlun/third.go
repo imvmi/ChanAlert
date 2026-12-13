@@ -21,7 +21,7 @@ type thirdCand struct {
 }
 
 func thirdCands(e *Engine) ([]thirdCand, []Center, []Stroke) {
-	ss := e.Strokes()
+	ss := strokesOf(e.Units())
 	cs := e.Centers(ss)
 	out := []thirdCand{}
 	for k, c := range cs {
