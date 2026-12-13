@@ -56,3 +56,26 @@ func TestCutCenters(t *testing.T) {
 		t.Fatalf("Q 不应进入任何中枢：%+v", cs)
 	}
 }
+
+func TestExpands(t *testing.T) {
+	p := Center{First: 0, Last: 2, ZD: 100, ZG: 105, DD: 98, GG: 108}
+	// 核心分离、波动区间重叠：扩张
+	if !Expands(p, Center{First: 4, Last: 6, ZD: 92, ZG: 96, DD: 90, GG: 99}) {
+		t.Fatal("应为扩张")
+	}
+	// 核心重叠：不是扩张
+	if Expands(p, Center{First: 4, Last: 6, ZD: 103, ZG: 107, DD: 101, GG: 110}) {
+		t.Fatal("核心重叠不应算扩张")
+	}
+	// 波动区间不重叠：不是扩张
+	if Expands(p, Center{First: 4, Last: 6, ZD: 90, ZG: 94, DD: 88, GG: 97}) {
+		t.Fatal("波动区间分离不应算扩张")
+	}
+	// 级别不同（9 笔升级的中枢）：不是扩张
+	if Expands(p, Center{First: 4, Last: 12, ZD: 92, ZG: 96, DD: 90, GG: 99}) {
+		t.Fatal("级别不同不应算扩张")
+	}
+	if l := (Center{First: 0, Last: 26}).Level(); l != 2 {
+		t.Fatalf("27 笔应为 2 级，实际 %d", l)
+	}
+}

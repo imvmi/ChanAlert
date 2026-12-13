@@ -19,13 +19,14 @@ type Center struct {
 // Strokes 返回中枢包含的笔数。
 func (c Center) Strokes() int { return c.Last - c.First + 1 }
 
-// downChain 返回结尾处依次降低、相互分离的中枢（后一个的最高点低于前一个的最低点）。
+// downChain 返回结尾处依次降低、相互分离的同级别中枢（后一个的最高点低于前一个的最低点）。
+// 趋势要求同级别中枢（第17、20课），级别不同的中枢不连成趋势。
 func downChain(cs []Center) []Center {
 	if len(cs) == 0 {
 		return nil
 	}
 	i := len(cs) - 1
-	for i > 0 && Lt(cs[i].GG, cs[i-1].DD) {
+	for i > 0 && Lt(cs[i].GG, cs[i-1].DD) && cs[i].Level() == cs[i-1].Level() {
 		i--
 	}
 	return cs[i:]
@@ -113,16 +114,35 @@ func (c *Center) span(ss []Stroke) {
 	}
 }
 
-// UpgradeAt：中枢延伸到这么多笔（段）及以上，视为升级为高一级中枢。
+// UpgradeAt：中枢延伸到这么多笔（段）及以上，视为升级为高一级中枢（第59课：延伸 9 段成为高一级中枢）。
 const UpgradeAt = 9
 
-// CenterNote 描述第 k 个中枢的扩展或扩张；unit 为“笔”或“段”。
+// Level 是中枢相对笔（段）中枢的级别：不到 9 笔为 0，9 笔起每满三倍高一级（9 笔为 1，27 笔为 2）。
+func (c Center) Level() int {
+	l := 0
+	for n := c.Strokes(); n >= UpgradeAt; n /= 3 {
+		l++
+	}
+	return l
+}
+
+// Expands 判断 c 与前一中枢 p 是否构成中枢扩张（第20课）：同级别、核心 [ZD, ZG] 互不重叠，
+// 而波动区间 [DD, GG] 重叠。核心本身重叠的两个中枢不算扩张，只是分解上的延续。
+func Expands(p, c Center) bool {
+	if p.Level() != c.Level() {
+		return false
+	}
+	apart := Lt(c.ZG, p.ZD) || Lt(p.ZG, c.ZD)
+	return apart && !Lt(c.GG, p.DD) && !Lt(p.GG, c.DD)
+}
+
+// CenterNote 描述第 k 个中枢的升级或扩张；unit 为“笔”或“段”。
 func CenterNote(cs []Center, k int, unit string) string {
 	c, n := cs[k], cs[k].Strokes()
 	switch {
 	case n >= UpgradeAt:
 		return fmt.Sprintf("已延伸 %d %s，升级为高一级中枢", n, unit)
-	case k > 0 && !Lt(c.GG, cs[k-1].DD) && !Lt(cs[k-1].GG, c.DD):
+	case k > 0 && Expands(cs[k-1], c):
 		return "与前一中枢波动区间重叠（中枢扩张），合成高一级中枢"
 	}
 	return ""

@@ -57,7 +57,7 @@ func view(e *Engine) View {
 		} else if Lt(b.GG, a.DD) {
 			dir = "down"
 		}
-		if dir == "" || (v.TrendN > 1 && dir != v.Trend) {
+		if dir == "" || a.Level() != b.Level() || (v.TrendN > 1 && dir != v.Trend) { // 趋势只连同级别中枢
 			break
 		}
 		v.Trend = dir
