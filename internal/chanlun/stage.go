@@ -41,7 +41,7 @@ type View struct {
 func view(e *Engine) View {
 	piv := e.Pivots()
 	ss := strokesOf(piv)
-	cs := RangeCenters(ss)
+	cs := Centers(ss, e.Cfg.CenterMaxStrokes)
 	v := View{Piv: piv, Centers: cs, Trend: "none"}
 	if len(cs) == 0 || len(e.Bars) == 0 {
 		return v
