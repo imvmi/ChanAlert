@@ -21,8 +21,16 @@ trap 'rm -rf -- "$staging_dir"' EXIT
 
 binary=chanalert
 if [[ "$release_os" == windows ]]; then binary=chanalert.exe; fi
+# RELEASE_VERSION（发布标签，如 v1.2.3）写进程序，“设置 → 更新”据此判断是否有新版本
+ldflags='-s -w'
+if [[ -n "${RELEASE_VERSION:-}" ]]; then
+  if [[ ! "$RELEASE_VERSION" =~ ^v[0-9A-Za-z.+-]+$ ]]; then
+    echo "Invalid RELEASE_VERSION: $RELEASE_VERSION" >&2; exit 1
+  fi
+  ldflags+=" -X github.com/imvmi/ChanAlert/internal/update.Version=$RELEASE_VERSION"
+fi
 CGO_ENABLED=0 GOOS="$release_os" GOARCH="$release_arch" GOAMD64=v1 \
-  go build -trimpath -ldflags='-s -w' -o "$staging_dir/$binary" ./cmd/chanalert
+  go build -trimpath -ldflags="$ldflags" -o "$staging_dir/$binary" ./cmd/chanalert
 cp README.md "$staging_dir/"
 
 archive_name="chanalert-$release_os-$release_arch"

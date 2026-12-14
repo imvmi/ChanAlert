@@ -2,6 +2,7 @@ package web
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"embed"
 	"encoding/hex"
@@ -12,6 +13,8 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -20,6 +23,7 @@ import (
 	"github.com/imvmi/ChanAlert/internal/market/tdx"
 	"github.com/imvmi/ChanAlert/internal/notify"
 	"github.com/imvmi/ChanAlert/internal/store"
+	"github.com/imvmi/ChanAlert/internal/update"
 	"github.com/imvmi/ChanAlert/internal/watch"
 )
 
@@ -31,8 +35,9 @@ var static embed.FS
 func init() { mime.AddExtensionType(".webmanifest", "application/manifest+json") }
 
 // Handler 返回网页和 /api 接口。设置了访问密码（界面“设置 → 账户”，或环境变量
-// CHANALERT_PASSWORD）时，除登录接口和静态页面外都要先登录。
-func Handler(svc *watch.Service, store *Store, envPassword string) http.Handler {
+// CHANALERT_PASSWORD）时，除登录接口和静态页面外都要先登录。restart 在“设置 → 更新”
+// 装好新版本后调用，由调用方关闭服务并重启进程。
+func Handler(svc *watch.Service, store *Store, envPassword string, restart func()) http.Handler {
 	mux := http.NewServeMux()
 	sub, _ := fs.Sub(static, "static")
 	files := http.FileServer(http.FS(sub))
@@ -356,6 +361,40 @@ func Handler(svc *watch.Service, store *Store, envPassword string) http.Handler 
 			return
 		}
 		writeJSON(w, j)
+	})
+
+	updateView := func() map[string]any {
+		return map[string]any{"version": update.Current(), "os": runtime.GOOS, "arch": runtime.GOARCH, "asset": update.AssetName(), "samePID": update.SamePID, "pid": os.Getpid()}
+	}
+	mux.HandleFunc("GET /api/update", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, updateView()) })
+	mux.HandleFunc("POST /api/update/check", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+		defer cancel()
+		rel, err := update.Latest(ctx)
+		if err != nil {
+			httpError(w, err, http.StatusBadGateway)
+			return
+		}
+		writeJSON(w, rel)
+	})
+	mux.HandleFunc("POST /api/update/apply", func(w http.ResponseWriter, r *http.Request) {
+		// 普通表单不能带这个 Content-Type，防止别的网站诱导浏览器跨站提交
+		if !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+			httpError(w, fmt.Errorf("请求格式错误"), http.StatusUnsupportedMediaType)
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Minute)
+		defer cancel()
+		v, err := update.Apply(ctx)
+		if err != nil {
+			httpError(w, err, http.StatusBadGateway)
+			return
+		}
+		writeJSON(w, map[string]any{"ok": true, "version": v})
+		if f, ok := w.(http.Flusher); ok {
+			f.Flush()
+		}
+		go func() { time.Sleep(500 * time.Millisecond); restart() }()
 	})
 
 	return auth.wrap(mux)
