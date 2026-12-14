@@ -512,7 +512,7 @@ views.replay = () => {
 };
 
 // ================= 设置 =================
-const SETTING_PAGES = [["source", "数据源"], ["notify", "通知"], ["look", "外观"], ["account", "账户"]];
+const SETTING_PAGES = [["source", "数据源"], ["notify", "通知"], ["look", "外观"], ["account", "账户"], ["update", "更新"]];
 views.settings = r => {
   const page = SETTING_PAGES.some(([k]) => k === r.args[0]) ? r.args[0] : "source";
   const view = $("#view");
@@ -699,6 +699,48 @@ const settingPages = {
     });
     $("#p-remove")?.addEventListener("click", () => { if (confirm("取消访问密码？之后任何能访问这个地址的人都能打开。")) submit(""); });
     $("#p-logout")?.addEventListener("click", async () => { await api("/api/logout", {method: "POST"}); navigator.serviceWorker?.controller?.postMessage("clear-api"); me.loggedIn = false; showLogin(); });
+  },
+  async update(el) {
+    let v, rel = null, busy = false;
+    try { v = await api("/api/update"); } catch { return; }
+    const fmtDate = t => t ? new Date(t).toLocaleString("zh-CN", {timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false}) : "";
+    const draw = (msg = "") => {
+      const dev = !/^v\d+\.\d+\.\d+/.test(v.version);
+      el.innerHTML = `<div class="panel"><h2>程序更新</h2>
+        <p class="sub">从 GitHub Release 下载与本机系统匹配的最新版本（${esc(v.asset)}），校验 SHA256 后替换程序文件并自动重启。${v.samePID ? "重启用 exec 原地替换进程，进程号不变，systemd 等守护程序不会察觉。" : "Windows 上重启会启动一个新进程，进程号会变。"}</p>
+        <div class="kvline"><span>当前版本</span><span>${esc(v.version)}${dev ? "（本地编译）" : ""}</span></div>
+        <div class="kvline"><span>系统</span><span>${esc(v.os)}/${esc(v.arch)}，进程号 ${v.pid}</span></div>
+        ${rel ? `<div class="kvline"><span>最新版本</span><span><a href="${esc(rel.url)}" target="_blank" rel="noopener">${esc(rel.latest)}</a>${rel.published ? "，" + fmtDate(rel.published) + " 发布" : ""}</span>
+          <span class="badge dot ${rel.newer ? "warn" : "ok"}" style="margin-left:auto">${rel.newer ? "有新版本" : "已是最新"}</span></div>
+          ${rel.notes ? `<p class="note" style="white-space:pre-wrap;margin:8px 0 0">${esc(rel.notes)}</p>` : ""}` : ""}
+        <div id="u-msg" style="margin-top:12px">${msg}</div>
+        <div class="row" style="justify-content:flex-end;margin-top:12px">
+          <button class="btn" id="u-check"${busy ? " disabled" : ""}>检查更新</button>
+          ${rel?.newer ? `<button class="btn primary" id="u-apply"${busy ? " disabled" : ""}>更新到 ${esc(rel.latest)} 并重启</button>` : ""}</div>
+        <p class="note" style="margin-top:10px">需要能访问 github.com（会使用 HTTPS_PROXY 环境变量里的代理）。程序所在目录必须可写。${dev ? "本地编译的版本没有版本号，更新会换成正式发布版。" : ""}更新前建议备份数据目录。</p></div>`;
+      $("#u-check", el).onclick = async e => {
+        busy = true; e.currentTarget.textContent = "检查中…"; e.currentTarget.disabled = true;
+        try { rel = await api("/api/update/check", {method: "POST"}); busy = false; draw(); }
+        catch (err) { busy = false; draw(`<div class="err-box">${esc(err.message)}</div>`); }
+      };
+      $("#u-apply", el)?.addEventListener("click", async e => {
+        if (!confirm(`下载 ${rel.latest} 并重启程序？重启期间（通常几秒）监控暂停。`)) return;
+        busy = true; e.currentTarget.textContent = "下载中…"; e.currentTarget.disabled = true; $("#u-check", el).disabled = true;
+        let r;
+        try { r = await api("/api/update/apply", {method: "POST", body: {}}); }
+        catch (err) { busy = false; draw(`<div class="err-box">更新失败：${esc(err.message)}</div>`); return; }
+        $("#u-msg", el).innerHTML = `<div class="kvline">已安装 ${esc(r.version)}，正在重启…</div>`;
+        // 等新进程起来（版本号变了）再刷新页面，最多等 1 分钟
+        const until = Date.now() + 60000;
+        const poll = async () => {
+          try { const n = await api("/api/update"); if (n.version === r.version) { toast(`已更新到 ${r.version}`); setTimeout(() => location.reload(), 400); return; } } catch {}
+          if (Date.now() < until) setTimeout(poll, 1500);
+          else { busy = false; draw(`<div class="err-box">1 分钟内没等到新版本启动，请检查程序日志。</div>`); }
+        };
+        setTimeout(poll, 1500);
+      });
+    };
+    draw();
   },
 };
 
