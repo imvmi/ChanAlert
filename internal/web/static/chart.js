@@ -200,31 +200,34 @@ views.chart = r => {
     renderMacd();
     penLine.setData(layers.pens ? d.pens.map(p => ({time: tOf(p.i), value: p.p})) : []);
     segLine.setData(layers.segs ? d.segs.map(p => ({time: tOf(p.i), value: p.p})) : []);
-    // 标记带状态：确认/成立用实心箭头，待定/疑似/观察窗口用圆点，失效用灰色 ×，窗口关闭用灰色箭头；
-    // 同一根 K 线同一方向的多个点合并成一个标记，文字用“ / ”隔开
+    // 标记带状态：确认/成立用实心箭头，待定/疑似/观察窗口用圆点，失效/撤销用方块，窗口关闭用箭头；
+    // 进行中的点按买卖着色并写“点名·状态”，已结束（关闭/失效/撤销）的点整体灰色、只写点名；
+    // 同一根 K 线同一方向的点按“进行中 / 已结束”各合并成一个标记，文字用“ / ”隔开
     const SHORT = {"观察窗口": "观察", "窗口关闭": "关闭"};
     const shortState = x => { const t = x.state.replace(/（.*$/, ""); return /失效/.test(t) ? "失效" : /撤销/.test(t) ? "撤销" : /关闭/.test(t) ? "关闭" : SHORT[t] || t; };
     const groups = new Map();
     for (const x of d.points.filter(visible)) {
-      const k = x.i + (x.buy ? "b" : "s");
+      const k = x.i + (x.buy ? "b" : "s") + (x.active ? "a" : "e");
       if (!groups.has(k)) groups.set(k, []);
       groups.get(k).push(x);
     }
     const marks = [];
     for (const xs of groups.values()) {
-      xs.sort((a, b) => b.active - a.active);
       const x = xs[0], st = shortState(x), dead = st === "失效" || st === "撤销";
       const pending = x.active && !/确认|成立|走强|走弱/.test(st);
+      const names = [...new Set(xs.map(y => y.point))];
       marks.push({
         time: tOf(x.i), position: x.buy ? "belowBar" : "aboveBar",
         shape: dead ? "square" : pending ? "circle" : x.buy ? "arrowUp" : "arrowDown",
         color: x.active ? (x.buy ? css("--buy") : css("--sell")) : css("--faint"),
         size: narrow() ? (pending || dead ? 1 : 1.4) : pending || dead ? 0.6 : 1,
-        text: narrow() ? [...new Set(xs.map(y => y.point))].join("/") : xs.map(y => y.point + (shortState(y) === "失效" ? "×" : "·" + shortState(y))).join(" / "),
-        _i: x.i,
+        text: narrow() || !x.active ? names.join(narrow() ? "/" : " / ") : xs.map(y => y.point + "·" + shortState(y)).join(" / "),
+        _i: x.i, _a: x.active,
       });
     }
-    candles.setMarkers(layers.pts ? marks.sort((a, b) => a._i - b._i).map(({_i, ...m}) => m) : []);
+    // 同一根 K 线上进行中的标记排在离 K 线更近的位置
+    marks.sort((a, b) => a._i - b._i || b._a - a._a);
+    candles.setMarkers(layers.pts ? marks.map(({_i, _a, ...m}) => m) : []);
   }
 
   // 中枢方框画在覆盖层上：核心 ZD–ZG 填充，波动区间 DD–GG 虚线
