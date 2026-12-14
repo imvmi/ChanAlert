@@ -33,7 +33,7 @@ views.chart = r => {
   const visible = x => x.active || layers.past;
   const fmt = v => +v.toFixed(3);
   const LC = LightweightCharts;
-  let chart, candles, penLine, segLine, mchart, histS, difS, deaS, macdData = null, cmp = null;
+  let chart, candles, penLine, segLine, mchart, histS, difS, deaS, macdData = null, cmp = null, strikes = [];
 
   function theme() {
     const o = {layout: {background: {color: css("--panel")}, textColor: css("--muted")}, grid: {vertLines: {color: css("--line")}, horzLines: {color: css("--line")}}};
@@ -200,7 +200,8 @@ views.chart = r => {
     renderMacd();
     penLine.setData(layers.pens ? d.pens.map(p => ({time: tOf(p.i), value: p.p})) : []);
     segLine.setData(layers.segs ? d.segs.map(p => ({time: tOf(p.i), value: p.p})) : []);
-    // 标记带状态：确认/成立用实心箭头，待定/疑似/观察窗口用圆点，失效用灰色 ×，窗口关闭用灰色箭头；
+    // 标记带状态：确认/成立用实心箭头，待定/疑似/观察窗口用圆点，失效用灰色方块，窗口关闭用灰色箭头；
+    // 已关闭 / 失效 / 撤销的点只写点名，再在覆盖层上给这段文字画一条删除线（图表库的标记文字不支持样式）；
     // 同一根 K 线同一方向的多个点合并成一个标记，文字用“ / ”隔开
     const SHORT = {"观察窗口": "观察", "窗口关闭": "关闭"};
     const shortState = x => { const t = x.state.replace(/（.*$/, ""); return /失效/.test(t) ? "失效" : /撤销/.test(t) ? "撤销" : /关闭/.test(t) ? "关闭" : SHORT[t] || t; };
@@ -210,19 +211,28 @@ views.chart = r => {
       if (!groups.has(k)) groups.set(k, []);
       groups.get(k).push(x);
     }
+    const ended = y => /^(失效|撤销|关闭)$/.test(shortState(y));
     const marks = [];
+    strikes = [];
     for (const xs of groups.values()) {
       xs.sort((a, b) => b.active - a.active);
       const x = xs[0], st = shortState(x), dead = st === "失效" || st === "撤销";
       const pending = x.active && !/确认|成立|走强|走弱/.test(st);
-      marks.push({
+      // 每段文字：[内容, 是否画删除线]；手机上同名点只写一次，全部结束了才画线
+      const parts = narrow()
+        ? [...new Set(xs.map(y => y.point))].map(n => [n, xs.filter(y => y.point === n).every(ended)])
+        : xs.map(y => ended(y) ? [y.point, true] : [y.point + "·" + shortState(y), false]);
+      const sep = narrow() ? "/" : " / ";
+      const m = {
         time: tOf(x.i), position: x.buy ? "belowBar" : "aboveBar",
         shape: dead ? "square" : pending ? "circle" : x.buy ? "arrowUp" : "arrowDown",
         color: x.active ? (x.buy ? css("--buy") : css("--sell")) : css("--faint"),
         size: narrow() ? (pending || dead ? 1 : 1.4) : pending || dead ? 0.6 : 1,
-        text: narrow() ? [...new Set(xs.map(y => y.point))].join("/") : xs.map(y => y.point + (shortState(y) === "失效" ? "×" : "·" + shortState(y))).join(" / "),
+        text: parts.map(p => p[0]).join(sep),
         _i: x.i,
-      });
+      };
+      marks.push(m);
+      if (layers.pts && parts.some(p => p[1])) strikes.push({i: x.i, buy: x.buy, size: m.size, color: m.color, parts, sep});
     }
     candles.setMarkers(layers.pts ? marks.sort((a, b) => a._i - b._i).map(({_i, ...m}) => m) : []);
   }
@@ -259,7 +269,39 @@ views.chart = r => {
         if (narrow()) { ctx.textAlign = "right"; ctx.fillText(t, x2 - 3, yG + 11); ctx.textAlign = "left"; } else ctx.fillText(t, x1 + 3, yG - 3);
       }
     }
+    drawStrikes(plotW, h - 28);
     ctx.restore();
+  }
+  // 按图表库（v4.2）摆放标记文字的规则算出文字中心，画删除线：
+  // 形状边长 = 偶数化(barSpacing 夹在 12–30)×size，间距 m = max(barSpacing×0.1 取奇数, 3)，
+  // 上方：形状中心 = 最高价 y − 边长/2 − m，文字中心 = 形状中心 − 边长/2 − 0.6×字号；下方对称再多一个 m
+  function drawStrikes(plotW, plotH) {
+    if (!strikes.length) return;
+    const ts = chart.timeScale(), bars = st.data.bars, lay = chart.options().layout;
+    const odd = v => { const c = Math.ceil(v); return c % 2 === 0 ? c - 1 : c; };
+    const clamp = v => Math.min(Math.max(v, 12), 30);
+    const x0 = ts.logicalToCoordinate(0), x1 = ts.logicalToCoordinate(1);
+    if (x0 == null || x1 == null) return;
+    const bs = x1 - x0, base = (c => c % 2 ? c - 1 : c)(Math.ceil(odd(clamp(bs)))), gap = Math.max(odd(clamp(bs) * .1), 3), fs = lay.fontSize;
+    ctx.font = `${fs}px ${lay.fontFamily}`; ctx.setLineDash([]); ctx.lineWidth = 1;
+    for (const s of strikes) {
+      const x = ts.logicalToCoordinate(s.i), b = bars[s.i];
+      if (x == null || !b || x < -50 || x > plotW + 50) continue;
+      const d = base * Math.max(s.size, 0), f = d / 2;
+      const yp = candles.priceToCoordinate(s.buy ? b[2] : b[1]);
+      if (yp == null) continue;
+      const y = Math.round(s.buy ? yp + f + gap + f + gap + .6 * fs : yp - f - gap - f - .6 * fs) + .5;
+      if (y < 0 || y > plotH) continue;
+      const w = ctx.measureText(s.parts.map(p => p[0]).join(s.sep)).width;
+      let cx = x - w / 2;
+      ctx.strokeStyle = s.color; ctx.beginPath();
+      s.parts.forEach(([t, on], k) => {
+        const tw = ctx.measureText(t).width;
+        if (on) { ctx.moveTo(cx - 1, y); ctx.lineTo(cx + tw + 1, y); }
+        cx += tw + (k < s.parts.length - 1 ? ctx.measureText(s.sep).width : 0);
+      });
+      ctx.stroke();
+    }
   }
 
   $("#c-sym").onchange = e => { st.symbol = e.target.value; drawLevels(); load(true); };
