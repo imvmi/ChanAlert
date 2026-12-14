@@ -33,7 +33,7 @@ views.chart = r => {
   const visible = x => x.active || layers.past;
   const fmt = v => +v.toFixed(3);
   const LC = LightweightCharts;
-  let chart, candles, penLine, segLine, mchart, histS, difS, deaS, macdData = null, cmp = null;
+  let chart, candles, penLine, segLine, mchart, histS, difS, deaS, macdData = null, cmp = null, bolds = [];
 
   function theme() {
     const o = {layout: {background: {color: css("--panel")}, textColor: css("--muted")}, grid: {vertLines: {color: css("--line")}, horzLines: {color: css("--line")}}};
@@ -212,6 +212,7 @@ views.chart = r => {
       groups.get(k).push(x);
     }
     const marks = [];
+    bolds = [];
     for (const xs of groups.values()) {
       const x = xs[0], st = shortState(x), dead = st === "失效" || st === "撤销";
       const pending = x.active && !/确认|成立|走强|走弱/.test(st);
@@ -224,6 +225,8 @@ views.chart = r => {
         text: narrow() || !x.active ? names.join(narrow() ? "/" : " / ") : xs.map(y => y.point + "·" + shortState(y)).join(" / "),
         _i: x.i, _a: x.active,
       });
+      // 已成立的点文字加粗：图表库的标记文字不支持样式，在覆盖层上用同色粗体再写一遍
+      if (layers.pts && x.active && !pending) { const m = marks[marks.length - 1]; bolds.push({i: x.i, buy: x.buy, size: m.size, color: m.color, text: m.text}); }
     }
     // 同一根 K 线上进行中的标记排在离 K 线更近的位置
     marks.sort((a, b) => a._i - b._i || b._a - a._a);
@@ -262,7 +265,33 @@ views.chart = r => {
         if (narrow()) { ctx.textAlign = "right"; ctx.fillText(t, x2 - 3, yG + 11); ctx.textAlign = "left"; } else ctx.fillText(t, x1 + 3, yG - 3);
       }
     }
+    drawBolds(plotW, h - 28);
     ctx.restore();
+  }
+  // 按图表库（v4.2）摆放标记文字的规则算出文字中心：
+  // 形状边长 = 偶数化(barSpacing 夹在 12–30)×size，间距 m = max(barSpacing×0.1 取奇数, 3)，
+  // 上方：形状中心 = 最高价 y − 边长/2 − m，文字中心 = 形状中心 − 边长/2 − 0.6×字号；下方对称再多一个 m。
+  // 已成立的标记排在最靠近 K 线的位置，所以只需算第一个标记
+  function drawBolds(plotW, plotH) {
+    if (!bolds.length) return;
+    const ts = chart.timeScale(), bars = st.data.bars, lay = chart.options().layout;
+    const odd = v => { const c = Math.ceil(v); return c % 2 === 0 ? c - 1 : c; };
+    const clamp = v => Math.min(Math.max(v, 12), 30);
+    const x0 = ts.logicalToCoordinate(0), x1 = ts.logicalToCoordinate(1);
+    if (x0 == null || x1 == null) return;
+    const bs = x1 - x0, base = (c => c % 2 ? c - 1 : c)(Math.ceil(odd(clamp(bs)))), gap = Math.max(odd(clamp(bs) * .1), 3), fs = lay.fontSize;
+    ctx.font = `bold ${fs}px ${lay.fontFamily}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    for (const s of bolds) {
+      const x = ts.logicalToCoordinate(s.i), b = bars[s.i];
+      if (x == null || !b || x < -50 || x > plotW + 50) continue;
+      const f = base * Math.max(s.size, 0) / 2;
+      const yp = candles.priceToCoordinate(s.buy ? b[2] : b[1]);
+      if (yp == null) continue;
+      const y = s.buy ? yp + f + gap + f + gap + .6 * fs : yp - f - gap - f - .6 * fs;
+      if (y < 0 || y > plotH) continue;
+      ctx.fillStyle = s.color; ctx.fillText(s.text, x, y);
+    }
+    ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
   }
 
   $("#c-sym").onchange = e => { st.symbol = e.target.value; drawLevels(); load(true); };
